@@ -308,7 +308,7 @@ python scripts/gsc_auth.py gsc_client.json   # 打开一次浏览器授权，写
 
 ### 邮件（可选）
 
-`--mail` 通过 [Resend](https://resend.com) 发送报告。设置 `RESEND_API_KEY`、`EMAIL_FROM`（你在 Resend 验证过的域名下的地址）和 `RADAR_EMAIL_TO`（多个用逗号分隔）。要 HTML 版需要 `pip install markdown`。
+`--mail` 通过 [Resend](https://resend.com) 发送报告。设置 `RESEND_API_KEY`、`EMAIL_FROM`（你在 Resend 验证过的域名下的地址）和 `RADAR_EMAIL_TO`（多个用逗号分隔）。要 HTML 版需要 `pip install markdown`。可选 `POSTMARK_SERVER_TOKEN`：Resend 拒发时（当日额度用完、key 被拒、Resend 故障），改由 [Postmark](https://postmarkapp.com) 发送；`EMAIL_FROM` 也要在 Postmark 验证过。
 
 ## 在 agent 里用：skill 和 MCP 服务器
 
