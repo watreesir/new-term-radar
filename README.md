@@ -313,7 +313,7 @@ python scripts/gsc_auth.py gsc_client.json   # opens a browser once, writes gsc_
 
 ### Mail (optional)
 
-`--mail` sends the report through [Resend](https://resend.com). Set `RESEND_API_KEY`, `EMAIL_FROM` (an address on a domain you verified there) and `RADAR_EMAIL_TO` (comma-separated). `pip install markdown` for the HTML version.
+`--mail` sends the report through [Resend](https://resend.com). Set `RESEND_API_KEY`, `EMAIL_FROM` (an address on a domain you verified there) and `RADAR_EMAIL_TO` (comma-separated). `pip install markdown` for the HTML version. Optional `POSTMARK_SERVER_TOKEN`: when Resend refuses the mail (daily quota used up, key refused, Resend down), it goes out through [Postmark](https://postmarkapp.com) instead; `EMAIL_FROM` must be verified there too.
 
 ## Use it from an agent: skills and an MCP server
 

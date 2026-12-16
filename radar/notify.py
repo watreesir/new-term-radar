@@ -1,6 +1,8 @@
-"""Mail a report (Markdown) through Resend. Optional.
+"""Mail a report (Markdown) through Resend, with Postmark as the fallback. Optional.
 
 Environment: RESEND_API_KEY, EMAIL_FROM (an address on a domain you verified in Resend),
+POSTMARK_SERVER_TOKEN (optional: used when Resend refuses the mail, e.g. its daily quota is
+used up; EMAIL_FROM must be verified in Postmark too; POSTMARK_MESSAGE_STREAM, default outbound),
 RADAR_EMAIL_TO (comma-separated for several). Without RADAR_EMAIL_TO it says so and does
 nothing: a missing recipient must not fail the run that produced the report.
 Needs the `markdown` package (pip install markdown).
@@ -60,12 +62,37 @@ def send(subject: str, md_text: str) -> str:
     bad = [i + 1 for i, a in enumerate(to) if not _ADDRESS.match(a)]
     if bad:   # the address itself stays out of the log
         raise SystemExit(f"RADAR_EMAIL_TO: {len(to)} address(es), number {bad} is not an email address")
-    body = json.dumps({"from": os.environ["EMAIL_FROM"], "to": to, "subject": subject, "html": html(md_text)}).encode()
+    body_html = html(md_text)
+    resend_key = os.environ.get("RESEND_API_KEY", "")
+    postmark = os.environ.get("POSTMARK_SERVER_TOKEN", "")
+    if not resend_key and postmark:
+        return _postmark(postmark, to, subject, body_html)
+    body = json.dumps({"from": os.environ["EMAIL_FROM"], "to": to, "subject": subject, "html": body_html}).encode()
     # Resend sits behind Cloudflare, which answers Python's default User-Agent with 403 "error code: 1010".
     req = urllib.request.Request("https://api.resend.com/emails", data=body, method="POST", headers={
-        "Authorization": f"Bearer {os.environ['RESEND_API_KEY']}", "Content-Type": "application/json", "User-Agent": UA})
+        "Authorization": f"Bearer {resend_key}", "Content-Type": "application/json", "User-Agent": UA})
     try:
         with urllib.request.urlopen(req, timeout=30) as res:
             return f"mail sent ({res.status})"
     except urllib.error.HTTPError as exc:
-        raise SystemExit(f"Resend {exc.code}: {exc.read().decode('utf-8', 'replace')[:300]}") from exc
+        detail = exc.read().decode("utf-8", "replace")[:300]
+        # Quota (429), key (401/403) or Resend down (5xx): Postmark takes the mail. Not on a
+        # timeout or network error, where Resend may already have sent it.
+        if postmark and (exc.code in (401, 403, 429) or exc.code >= 500):
+            return _postmark(postmark, to, subject, body_html) + f" after Resend {exc.code}"
+        raise SystemExit(f"Resend {exc.code}: {detail}") from exc
+
+
+def _postmark(token: str, to: list[str], subject: str, body_html: str) -> str:
+    """https://postmarkapp.com/developer/api/email-api (checked 2026-12-15)."""
+    body = json.dumps({"From": os.environ["EMAIL_FROM"], "To": ",".join(to), "Subject": subject,
+                       "HtmlBody": body_html,
+                       "MessageStream": os.environ.get("POSTMARK_MESSAGE_STREAM") or "outbound"}).encode()
+    req = urllib.request.Request("https://api.postmarkapp.com/email", data=body, method="POST", headers={
+        "X-Postmark-Server-Token": token, "Accept": "application/json",
+        "Content-Type": "application/json", "User-Agent": UA})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as res:
+            return f"mail sent via Postmark ({res.status})"
+    except urllib.error.HTTPError as exc:
+        raise SystemExit(f"Postmark {exc.code}: {exc.read().decode('utf-8', 'replace')[:300]}") from exc

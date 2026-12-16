@@ -2173,3 +2173,37 @@ def test_keyword_table_shows_the_year_your_rank_threads_and_the_dot_com(cfg, tmp
     zh = "\n".join(report.keyword_table(cfg, uc))
     assert "| 现在 | 近 12 个月 | 首次有搜索 |" in zh and "| **优先** · 你在第 1 → 更新现有页 |" in zh and "| 观察 → 新建页面 |" in zh
     assert "上升,6 个月 +120%" in zh and "首页上的论坛帖" in zh and "**synthiddetector.com 未注册**" in zh
+
+
+def test_mail_falls_back_to_postmark_when_resend_quota_is_used_up(monkeypatch):
+    import io
+    import urllib.error
+    import urllib.request
+
+    monkeypatch.setenv("RADAR_EMAIL_TO", "a@example.com")
+    monkeypatch.setenv("EMAIL_FROM", "r@example.com")
+    monkeypatch.setenv("RESEND_API_KEY", "fixture")
+    monkeypatch.setenv("POSTMARK_SERVER_TOKEN", "fixture")
+    hosts = []
+
+    class Ok:
+        status = 200
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    def fake(req, timeout=0):
+        hosts.append(req.host)
+        if req.host == "api.resend.com":
+            raise urllib.error.HTTPError(req.full_url, 429, "quota", {}, io.BytesIO(b'{"name":"daily_quota_exceeded"}'))
+        return Ok()
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake)
+    assert "Postmark" in notify.send("s", "x")
+    assert hosts == ["api.resend.com", "api.postmarkapp.com"]
+
+    hosts.clear()
+    monkeypatch.delenv("POSTMARK_SERVER_TOKEN")
+    import pytest
+    with pytest.raises(SystemExit):
+        notify.send("s", "x")
+    assert hosts == ["api.resend.com"]
